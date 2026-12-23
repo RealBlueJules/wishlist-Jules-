@@ -69,6 +69,13 @@
       letter-spacing: 0.5px;
     }
 
+    .sync-status {
+      margin-top: 0.7rem;
+      font-size: 0.78rem;
+      color: #80ffdb;
+      letter-spacing: 0.4px;
+    }
+
     .section-title {
       font-size: 1.1rem;
       text-transform: uppercase;
@@ -234,6 +241,7 @@
     <header>
       <h1>Wishlist — Jules</h1>
       <p>Guía oficial de regalos • Haz clic en cada enlace para ver detalles y talla</p>
+      <div class="sync-status" id="syncStatus">Conectando sincronización...</div>
     </header>
 
     <h2 class="section-title">🏎️ Autos / Dream Cars</h2>
@@ -266,6 +274,22 @@
         <div class="actions">
           <a class="btn-link" href="https://auto.mercadolibre.com.mx/MLM-6625218158-lamborghini-aventador-65l-lp-700-4-mt-_JM" target="_blank" rel="noopener noreferrer">Ver publicación</a>
           <button class="btn-check" onclick="toggleClaim('lamborghini-aventador')">Apartar</button>
+        </div>
+      </div>
+
+      <div class="card" data-id="cadillac-escalade-v">
+        <div class="item-info">
+          <div class="item-name">Cadillac Escalade-V (2026)</div>
+          <div class="item-specs">V8 6.2L supercargado • 682 HP • 0 a 100 km/h en 4.7 s • Pantalla 55" • Desde $3,905,500 MXN</div>
+          <div class="badges">
+            <span class="badge">2026</span>
+            <span class="badge">V-Series</span>
+            <span class="badge store">Cadillac México</span>
+          </div>
+        </div>
+        <div class="actions">
+          <a class="btn-link" href="https://www.cadillac.com.mx/suvs/escalade-v-suv-desempeno" target="_blank" rel="noopener noreferrer">Ver en Cadillac</a>
+          <button class="btn-check" onclick="toggleClaim('cadillac-escalade-v')">Apartar</button>
         </div>
       </div>
     </div>
@@ -544,39 +568,74 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'jules_wishlist_claimed';
+    const DB_URL = 'https://wishlist-jules-default-rtdb.firebaseio.com';
+    const ADMIN_CODE = '2201';
+    let claimedState = {};
 
-    function loadClaimed() {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      saved.forEach(id => {
-        const card = document.querySelector(`.card[data-id="${id}"]`);
-        if (card) {
+    function setStatus(text, color) {
+      const el = document.getElementById('syncStatus');
+      if (el) {
+        el.textContent = text;
+        if (color) el.style.color = color;
+      }
+    }
+
+    function renderClaimed() {
+      document.querySelectorAll('.card').forEach(card => {
+        const id = card.getAttribute('data-id');
+        const btn = card.querySelector('.btn-check');
+        if (claimedState[id]) {
           card.classList.add('claimed');
-          const btn = card.querySelector('.btn-check');
           if (btn) btn.textContent = '✓ Apartado';
+        } else {
+          card.classList.remove('claimed');
+          if (btn) btn.textContent = 'Apartar';
         }
       });
     }
 
-    function toggleClaim(id) {
-      let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      const card = document.querySelector(`.card[data-id="${id}"]`);
-      const btn = card.querySelector('.btn-check');
+    async function loadClaimed() {
+      try {
+        const res = await fetch(`${DB_URL}/apartados.json`);
+        const data = await res.json();
+        claimedState = data || {};
+        renderClaimed();
+        setStatus('Sincronizado en tiempo real en todos los dispositivos', '#80ffdb');
+      } catch (err) {
+        setStatus('Error de conexión con la base de datos', '#ff6b6b');
+      }
+    }
 
-      if (saved.includes(id)) {
-        saved = saved.filter(item => item !== id);
-        card.classList.remove('claimed');
-        btn.textContent = 'Apartar';
-      } else {
-        saved.push(id);
-        card.classList.add('claimed');
-        btn.textContent = '✓ Apartado';
+    async function toggleClaim(id) {
+      const isClaimed = Boolean(claimedState[id]);
+
+      if (isClaimed) {
+        const pin = prompt('Ingresa el código de administrador para quitar el apartado:');
+        if (pin !== ADMIN_CODE) {
+          if (pin !== null) alert('Código incorrecto. Solo el propietario puede quitar el apartado.');
+          return;
+        }
       }
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      const newValue = !isClaimed;
+      claimedState[id] = newValue ? true : null;
+      if (!newValue) delete claimedState[id];
+      renderClaimed();
+
+      try {
+        await fetch(`${DB_URL}/apartados/${id}.json`, {
+          method: newValue ? 'PUT' : 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: newValue ? JSON.stringify(true) : undefined
+        });
+      } catch (err) {
+        alert('No se pudo guardar el cambio en la nube. Revisa tu conexión.');
+        loadClaimed();
+      }
     }
 
     loadClaimed();
+    setInterval(loadClaimed, 15000);
   </script>
 </body>
 </html>
